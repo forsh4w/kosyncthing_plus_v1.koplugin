@@ -16,6 +16,32 @@
 
 KOSyncthing+ is a KOReader plugin that embeds a fully managed [Syncthing](https://syncthing.net/) daemon right inside your e-reader. Books, annotations, and sidecar files stay in sync across all your devices, over your local network or the internet, without ever touching a third-party server.
 
+> ⚠️ **Fork note — pinned to Syncthing v1.30.0 (1.x / LevelDB).**
+>
+> This fork exists for one reason: on the **Kindle**, user storage (`/mnt/us`)
+> is a FUSE mount (`hard_remove`) where SQLite's journal/WAL
+> open-unlink-write pattern fails. Syncthing **2.x** stores its index in
+> SQLite, so every index update dies with
+> `handling index-update ... disk I/O error: no such file or directory`,
+> which drops the connection to the peer and loops forever. The workaround of
+> moving the database to `/var/local` is not always possible (that partition
+> is only ~60 MB on many Kindles and may have <20 MB free).
+>
+> Syncthing **1.x** uses **LevelDB**, which works directly on `/mnt/us`, so no
+> relocation is needed. This fork therefore:
+> - pins the binary downloader to **v1.30.0** (`releases/tags/v1.30.0`
+>   instead of `releases/latest`);
+> - fixes the 1.x launcher flags in `start-syncthing`
+>   (`--logfile`, `--allow-newer-config`);
+> - runs Syncthing in single-process mode (`STMONITORED=yes`) so the recorded
+>   PID is the real daemon and stopping it never leaves an orphan holding
+>   ports 22000/8384.
+>
+> **Do not** change the downloader back to `releases/latest`, or an update
+> will reinstall 2.x and break Kindle syncing again. On Kobo/PocketBook (whose
+> user storage is not an affected FUSE mount) the upstream 2.x also works, but
+> this fork stays on 1.30.0 for simplicity.
+
 ---
 
 ## Contents

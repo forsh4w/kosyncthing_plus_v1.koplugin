@@ -205,13 +205,16 @@ fi
 # The current Syncthing CLI uses the `serve` subcommand, separate config/data
 # directories, and the URL form of --gui-address.
 # ---------------------------------------------------------------------------
+# Syncthing 1.x CLI: --logfile (no hyphen), and --allow-newer-config is
+# required to load a config.xml already migrated by a newer (2.x) binary.
 set -- "$syncthing" serve \
     --config="$config_dir" \
     --data="$data_dir" \
     --gui-address="http://0.0.0.0:$port" \
-    --log-file="$config_dir/syncthing.log" \
+    --logfile="$config_dir/syncthing.log" \
     --log-max-size=5242880 \
     --log-max-old-files=1 \
+    --allow-newer-config \
     --no-browser
 
 [ "$network" = "lan" ] && set -- "$@" --no-upgrade
@@ -234,10 +237,28 @@ set -- "$syncthing" serve \
 # PIDs through setsid, and kill() in st_process.lua targets the PID directly
 # (not the group).
 # ---------------------------------------------------------------------------
+# Run Syncthing 1.x in single-process mode (no monitor wrapper).
+# The 1.x binary normally spawns a monitor parent plus a child daemon; if the
+# plugin later kills only the monitor PID, the child stays alive holding the
+# 22000/tcp+udp and 8384/tcp listeners, so the next start fails with
+# "address already in use".  STMONITORED=yes makes the binary act as the
+# child directly, so the recorded PID is the actual daemon.
+export STMONITORED=yes
+
+# 1.x has no built-in log rotation flag set by the caller here, so rotate the
+# log ourselves at ~5 MB and let the daemon append to it.
+log_file="$config_dir/syncthing.log"
+if [ -f "$log_file" ]; then
+    log_size=$(wc -c < "$log_file" 2>/dev/null || echo 0)
+    if [ "$log_size" -gt 5242880 ] 2>/dev/null; then
+        mv -f "$log_file" "$log_file.0" 2>/dev/null || true
+    fi
+fi
+
 if command -v setsid >/dev/null 2>&1; then
-    setsid "$@" &
+    setsid "$@" >>"$log_file" 2>&1 &
 else
-    "$@" &
+    "$@" >>"$log_file" 2>&1 &
 fi
 PID=$!
 

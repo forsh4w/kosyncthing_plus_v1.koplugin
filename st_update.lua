@@ -20,6 +20,16 @@ local tmp_tar_path     = U.plugin_path .. "syncthing_update.tar.gz"
 local tmp_extract_path = U.plugin_path .. "syncthing_extract"
 local MIN_ARCHIVE_SIZE = 1024 * 1024
 
+-- This fork pins Syncthing to the last 1.x release on purpose.
+-- Syncthing 2.x uses SQLite for its index database, whose WAL/journal
+-- open-unlink-write pattern is broken on the Kindle's /mnt/us FUSE mount
+-- (hard_remove), producing an endless
+-- "handling index-update ... disk I/O error: no such file or directory"
+-- reconnect loop.  Syncthing 1.x uses LevelDB, which works on that storage,
+-- so no /var/local relocation is required.  Do not point this at
+-- releases/latest or the next update will reinstall 2.x and break syncing.
+local PINNED_SYNCTHING_TAG = "v1.30.0"
+
 ---------------------------------------------------------------------------
 -- Transport helpers
 ---------------------------------------------------------------------------
@@ -349,7 +359,7 @@ local function _doFetchRelease(self, post_install_callback)
     local tmp_json = "/tmp/syncthing_release.json"
     os.remove(tmp_json)
     local ok, err = _downloadFile(
-        "https://api.github.com/repos/syncthing/syncthing/releases/latest",
+        "https://api.github.com/repos/syncthing/syncthing/releases/tags/" .. PINNED_SYNCTHING_TAG,
         tmp_json)
     if ok then
         local f = io.open(tmp_json, "r")
